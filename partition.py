@@ -1,7 +1,6 @@
 import argparse
 from pathlib import Path
 
-import anndata as ad
 import numpy as np
 import sopa
 import spatialdata as sd
@@ -23,12 +22,19 @@ if __name__ == "__main__":
         "--list_shapes_key",
         nargs="+",
         default=[
-            "rna_seg_apply_sopa_patches_rna_seg_1200_150_augm3_3127",
-            "DAPI",
-            "Cellbound1_dapi_cyto3_d60_2008",
-            "Cellbound1_dapi_cyto3_d60_2008",
-            "merscope_output",
+        "Cellbound1_dapi_cyto3_d60_2008",
+        "merscope_output",
+        "Cellbound3_dapi_cyto3_d60_2008",
+        "proseg_boundaries_cellpose3",
+        "proseg_boundaries_cellpose1",
+        "rna_seg_apply_sopa_patches_rna_seg_1200_150_channelnet_wo_rna_unet_binary_27276_ter",
         ],
+        help="List of Cellbound channels",
+    )
+    parser.add_argument(
+        "--path_save",
+        nargs="+",
+        default="/cluster/CBIO/data1/st_segmentation/open_vizgen/RNAseg_DATASET/lung/partitioned_very_large",
         help="List of Cellbound channels",
     )
 
@@ -39,17 +45,18 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
 
+    args.path_save = Path(args.path_save)
+    args.path_save.mkdir(parents=True, exist_ok=True)
+
     sdata = sd.read_zarr(args.merfish_zarr_path)
     sdata = sd.read_zarr(
         "/cluster/CBIO/data1/st_segmentation/open_vizgen/RNAseg_DATASET/lung/lung.zarr"
     )
-    matrix = np.array(
-        [
-            [1.07998588e-01, 0.0, -1.27997284e02],
-            [0.0, 0.10799914, -47.99736001],
-            [0.0, 0.0, 1.0],
-        ]
-    )
+    matrix = np.array([
+        [1.07998588e-01, 0.0, -1.27997284e02],
+        [0.0, 0.10799914, -47.99736001],
+        [0.0, 0.0, 1.0],
+    ])
     affine_transform = Affine(
         matrix=matrix, input_axes=("x", "y"), output_axes=("x", "y")
     )
@@ -69,16 +76,9 @@ if __name__ == "__main__":
     )
 
     step = 120
-    globl_y_max = int(36434 * 0.108) -500 # 3936
-    globl_x_max = int(41213 * 0.108) -500 # 4450
-    list_shapes_key = [
-        "Cellbound1_dapi_cyto3_d60_2008",
-        "merscope_output",
-        "Cellbound3_dapi_cyto3_d60_2008",
-        "proseg_boundaries_cellpose3",
-        "proseg_boundaries_cellpose1",
-        "rna_seg_apply_sopa_patches_rna_seg_1200_150_channelnet_wo_rna_unet_binary_27276_ter",
-    ]
+    globl_y_max = int(36434 * 0.108) - 500  # 3936
+    globl_x_max = int(41213 * 0.108) - 500  # 4450
+
 
     for x in tqdm(list(range(1500, globl_x_max, step))):
         for y in tqdm(list(range(1500, globl_y_max, step))):
@@ -95,14 +95,12 @@ if __name__ == "__main__":
             if n_transcript < 1000:
                 continue
             # save the dataframe
-            pdf = crop_sdata['transcripts'].compute()
-            path_save = Path(f"/cluster/CBIO/data1/st_segmentation/open_vizgen/RNAseg_DATASET/lung/partitioned/transcripts")
+            pdf = crop_sdata["transcripts"].compute()
+            path_save = args.path_save / "transcripts"
             path_save.mkdir(parents=True, exist_ok=True)
             pdf.to_csv(path_save / f"transcripts_x{xmin}_y{ymin}.csv")
 
-            
-
-            for shapes_key in list_shapes_key:
+            for shapes_key in args.list_shapes_key:
                 if shapes_key not in crop_sdata.shapes:
                     continue
                 sopa.aggregate(
@@ -121,10 +119,8 @@ if __name__ == "__main__":
                     key_added=f"table_{shapes_key}",
                 )
 
-                path_save = f"/cluster/CBIO/data1/st_segmentation/open_vizgen/RNAseg_DATASET/lung/partitioned/{shapes_key}"
-                path_save = Path(path_save)
+                path_save = args.path_save / shapes_key
                 path_save.mkdir(parents=True, exist_ok=True)
                 crop_sdata[f"table_{shapes_key}"].write_h5ad(
                     path_save / f"table_x{xmin}_y{ymin}.h5ad"
                 )
-
