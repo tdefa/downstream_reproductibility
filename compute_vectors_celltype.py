@@ -117,13 +117,7 @@ if __name__ == "__main__":
             f.write(f"\n\nResults for partitioned data in {args.path_partition}\n")
             f.write(f"Number of cell type clusters: {args.n_clusters}\n")
 
-        with open(
-            args.path_partition / f"differential_gene_expression_{args.n_clusters}.txt",
-            "w",
-        ) as f:
-            f.write(f"\n\nResults for partitioned data in {args.path_partition}\n")
-            f.write(f"Number of cell type clusters: {args.n_clusters}\n")
-
+        
         df_labels = pd.read_csv(
             Path(args.path_partition) / args.csv_labels,
         )
@@ -134,10 +128,8 @@ if __name__ == "__main__":
         labels.sort()
         print(f"Found {len(labels)} clusters in transcripts clustering.")
         dict_res_cluster_celltype = {}
-        dict_res_diff_gene = {}
         for shape in tqdm(args.list_shapes_key):
             dict_res_cluster_celltype[shape] = {}
-            dict_res_diff_gene[shape] = {}
 
         #########################
         # for each label, compute the clustering on each shape
@@ -148,7 +140,6 @@ if __name__ == "__main__":
             print(f"Processing label {label} with {len(crops_label)} crops...")
             for shape in tqdm(args.list_shapes_key):
                 dict_res_cluster_celltype[shape][label] = []
-                dict_res_diff_gene[shape][label] = []
 
                 path_merged = Path(args.path_partition) / shape
                 print(f"Processing {path_merged}...")
@@ -197,24 +188,6 @@ if __name__ == "__main__":
                     cell_type_vectors.append(np.array(list_counts))
                     offset += n_cells
 
-                    # compute differential gene reproductibility
-                    cluster_unique = list(range(args.n_clusters))
-                    cluster_avg_gene_expression = []
-                    for cluster in cluster_unique:
-                        X_cluster = sdata.X[cluster_labels == cluster]
-                        if X_cluster.shape[0] == 0:
-                            # If no cells in this cluster, use zeros
-                            avg_gene_expression = np.zeros([1, sdata.X.shape[1]])
-                        else:
-                            avg_gene_expression = np.mean(X_cluster, axis=0)
-                        print(len(avg_gene_expression))
-                        cluster_avg_gene_expression.append(avg_gene_expression)
-                    differential_gene_vector = [
-                        cluster_avg_gene_expression[i] - cluster_avg_gene_expression[j]
-                        for i, j in combinations(range(len(cluster_unique)), 2)
-                    ]
-                    differential_gene_vectors.append(differential_gene_vector)
-
                 print(f"Centroids for {shape}:\n", centroids)
                 print(f"Cluster counts per file for {shape}:\n", cell_type_vectors)
 
@@ -231,20 +204,12 @@ if __name__ == "__main__":
                 print(
                     f"Average Pearson correlation between cluster count vectors for {shape}: {avg_corr}"
                 )
-                # compute differential gene vectors correlation
-                differential_gene_vectors = np.array(differential_gene_vectors)
-                differential_gene_vectors = differential_gene_vectors.reshape((
-                    cell_type_vectors.shape[0],
-                    -1,
-                ))
+
 
                 avg_corr_diff, corrs = compute_pearson_correlation(
                     differential_gene_vectors
                 )
-                dict_res_diff_gene[shape][label] = avg_corr_diff
-                print(
-                    f"Average Pearson correlation between differential gene vectors for {shape}: {avg_corr_diff}"
-                )
+
 
         # Save results to a text file
         with open(
@@ -259,17 +224,7 @@ if __name__ == "__main__":
                     # f.write(f"Cluster Count Vectors:\n{vectors}\n")
                     f.write(f"Average Pearson Correlation: {avg_corr}\n\n")
 
-        with open(
-            args.path_partition / f"differential_gene_expression_{args.n_clusters}.txt",
-            "a",
-        ) as f:
-            for shape in dict_res_diff_gene:
-                for label in dict_res_diff_gene[shape]:
-                    avg_corr_diff = dict_res_diff_gene[shape][label]
-                    f.write(f"Shape: {shape} and  label: {label}\n")
-                    f.write(
-                        f"Average Pearson Correlation of Differential Gene Expression: {avg_corr_diff}\n\n"
-                    )
+
 
         # add the average correlation for each shape
 
@@ -291,25 +246,3 @@ if __name__ == "__main__":
 
                 average_corr = np.average(values, weights=weights)
                 f.write(f"Shape: {shape}, Average Pearson Correlation: {average_corr}\n")
-
-        with open(
-            args.path_partition / f"differential_gene_expression_{args.n_clusters}.txt",
-            "a",
-        ) as f:
-            f.write(
-                "\n\n Summary of average correlations of differential gene expression for each shape \n"
-            )
-            for shape in args.list_shapes_key:
-                values = []
-                weights = []
-                for label in dict_res_cluster_celltype[shape]:
-                    _, vectors, _ = dict_res_cluster_celltype[shape][label]
-                    avg_corr = dict_res_diff_gene[shape][label]
-                    values.append(avg_corr)
-                    weights.append(len(vectors))
-                average_corr_diff = np.mean([
-                    dict_res_diff_gene[shape][label] for label in dict_res_diff_gene[shape]
-                ])
-                f.write(
-                    f"Shape: {shape}, Average Pearson Correlation of Differential Gene Expression: {average_corr_diff}\n"
-                )
